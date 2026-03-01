@@ -6,6 +6,7 @@ __pycache__/
 *$py.class
 *.cpp
 *.c
+.DS_Store
 
 # C extensions
 *.so
