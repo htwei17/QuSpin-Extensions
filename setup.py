@@ -11,9 +11,9 @@ def _find_libomp():
     """Find libomp include and lib dirs on macOS. Returns (include_dir, lib_dir) or raises."""
     # Common locations: Homebrew on Apple Silicon, Homebrew on Intel, MacPorts, conda
     candidates = [
-        "/opt/homebrew/opt/libomp",   # Homebrew on Apple Silicon
-        "/usr/local/opt/libomp",      # Homebrew on Intel
-        "/opt/local",                  # MacPorts
+        "/opt/homebrew/opt/libomp",  # Homebrew on Apple Silicon
+        "/usr/local/opt/libomp",  # Homebrew on Intel
+        "/opt/local",  # MacPorts
         os.environ.get("LIBOMP_PREFIX", ""),  # user-specified override
     ]
     for prefix in candidates:
@@ -26,25 +26,26 @@ def _find_libomp():
         "Or set the LIBOMP_PREFIX environment variable to your libomp installation directory.\n"
     )
 
+
 def boost_includes():
     if "BOOST_ROOT" in os.environ:
         path = os.environ["BOOST_ROOT"]
     else:
         path = None
-        
+
         for root, dirs, files in os.walk("."):
             if "boost" in root and "include" in dirs:
                 path = root
                 break
-            
+
         if path is None:
             raise FileNotFoundError("Could not find boost headers")
-        
+
     include_path = os.path.join(path, "include")
     print(f"[BOOST LOG] {include_path}")
     return include_path
-            
-               
+
+
 def extra_compile_args() -> List[str]:
 
     if sys.platform in ["win32", "cygwin", "win64"]:
@@ -53,43 +54,60 @@ def extra_compile_args() -> List[str]:
     elif sys.platform == "darwin":
         include_dir, _ = _find_libomp()
         extra_compile_args = [
-            "-Xpreprocessor", "-fopenmp", "--std=c++17",
+            "-Xpreprocessor",
+            "-fopenmp",
+            "-fopenmp-version=50",
+            "--std=c++17",
             f"-I{include_dir}",
+            "-DLLVM_ENABLE_PROJECTS",
         ]
     else:
-        extra_compile_args = ["-fopenmp", "--std=c++17", "-g0"] #For developers, it is recommended to remove the -g0 flag for detailed traceback calls
+        extra_compile_args = [
+            "-fopenmp",
+            "--std=c++17",
+            "-g0",
+        ]  # For developers, it is recommended to remove the -g0 flag for detailed traceback calls
 
     if os.environ.get("COVERAGE", False):
         if sys.platform in ["win32", "cygwin", "win64", "darwin"]:
             raise ValueError("Coverage is not supported on Windows or macOS")
-        
+
         extra_compile_args += [
-            '--coverage', 
-            '-fno-inline', 
-            '-fno-inline-small-functions', 
-            '-fno-default-inline', 
-            '-O0'
-        ]        
+            "--coverage",
+            "-fno-inline",
+            "-fno-inline-small-functions",
+            "-fno-default-inline",
+            "-O0",
+        ]
 
     return extra_compile_args
+
 
 def extra_link_args() -> List[str]:
     if sys.platform in ["win32", "cygwin", "win64"]:
         extra_link_args = ["/openmp"]
     elif sys.platform == "darwin":
         _, lib_dir = _find_libomp()
-        extra_link_args = ["-lomp", f"-L{lib_dir}", f"-Wl,-rpath,{lib_dir}"]
+        extra_link_args = [
+            "-lomp",
+            f"-L{lib_dir}",
+            f"-Wl,-rpath,{lib_dir}",
+            "-DLLVM_ENABLE_PROJECTS",
+            "-Xpreprocessor",
+            "-fopenmp-version=50",
+            "-fopenmp",
+        ]
     else:
         extra_link_args = ["-fopenmp"]
 
     if os.environ.get("COVERAGE", False):
         if sys.platform in ["win32", "cygwin", "win64", "darwin"]:
             raise ValueError("Coverage is not supported on Windows or macOS")
-        
+
         extra_link_args += ["--coverage"]
 
     return extra_link_args
- 
+
 
 def basis_utils_extension(**kwargs) -> List[Extension]:
     package_path = ("quspin_extensions", "basis")
@@ -125,7 +143,7 @@ def basis_general_core_extension(**kwargs) -> List[Extension]:
             "-std=c++17",
         ]
 
-    return generate_extensions(package_path, includes,**kwargs)
+    return generate_extensions(package_path, includes, **kwargs)
 
 
 def basis_1d_extension(**kwargs) -> List[Extension]:
@@ -135,16 +153,17 @@ def basis_1d_extension(**kwargs) -> List[Extension]:
 
     return generate_extensions(package_path, includes, **kwargs)
 
+
 def generate_extensions(package_path, includes=[], skip_ext=lambda x: False):
     package_dir = os.path.join("src", *package_path)
-    cython_src = glob.glob(os.path.join(package_dir, "*.pyx"))    
+    cython_src = glob.glob(os.path.join(package_dir, "*.pyx"))
 
     exts = []
 
     for cython_file in cython_src:
         module_name = os.path.split(cython_file)[-1].replace(".pyx", "")
         module_path = ".".join(package_path + (module_name,))
-        
+
         if "DEV_MODE" in os.environ.keys() and skip_ext(module_path):
             continue
 
@@ -160,10 +179,12 @@ def generate_extensions(package_path, includes=[], skip_ext=lambda x: False):
 
     return cythonize(exts, include_path=includes)
 
+
 # use this to skip certain extensions for easier local development
 # e.g. here we skip all builds exccpt for the general_basis_utils
 def skip_ext(module_path):
     return "general_basis_utils" not in module_path
+
 
 ext_modules = [
     *basis_general_core_extension(skip_ext=skip_ext),
@@ -173,7 +194,7 @@ ext_modules = [
 
 setup(
     include_package_data=True,
-    packages=find_packages(where='src'),
-    package_dir={'': 'src'},
+    packages=find_packages(where="src"),
+    package_dir={"": "src"},
     ext_modules=ext_modules,
 )
